@@ -20,8 +20,8 @@ export async function login(baseUrl: string, username: string, password: string)
     throw new Error(`Login failed: ${res.status}`);
   }
   const data = (await res.json()) as { token?: string };
-if (!data.token) throw new Error('Login response had no token');
-return data.token;
+   if (!data.token) throw new Error('Login response had no token');
+   return data.token;
 }
 
 /** GET {baseUrl}{path} with an Authorization: Bearer header. Return the status and the parsed JSON body. Never throw on 4xx/5xx: return them. */
@@ -32,8 +32,10 @@ export async function getJson<T>(baseUrl: string, path: string, token: string): 
       'Authorization': `Bearer ${token}`,
     },
   });
-  const body = await res.json();
-  return { status: res.status, body };
+  const text = await res.text();
+   let body: unknown = null;
+   try { body = text ? JSON.parse(text) : null; } catch { body = text; }
+   return { status: res.status, body: body as T };
 }
 
 /** A tiny API client. This is the same idea as a Page Object, but for an API. */
@@ -52,34 +54,41 @@ export class TallyPayClient {
     this.token = await login(this.baseUrl, username, password);
   }
 
-  /** GET /api/overtime-claims, optionally filtered by status (?status=...). Throw an Error containing "Not logged in" if login() was not called. */
-  async claims(status?: string): Promise<ApiResult<Array<{ id: string; status: string }>>> {
+  private async request<T>(method: string, path: string, body?: unknown): Promise<ApiResult<T>> {
     if (!this.token) {
       throw new Error('Not logged in');
     }
 
+    const headers: Record<string, string> = {
+      'Authorization': `Bearer ${this.token}`,
+    };
+    const options: RequestInit = { method, headers };
+    if (body !== undefined) {
+      headers['Content-Type'] = 'application/json';
+      options.body = JSON.stringify(body);
+    }
+
+    const res = await fetch(`${this.baseUrl}${path}`, options);
+    const text = await res.text();
+    let parsed: unknown = null;
+    try {
+      parsed = text ? JSON.parse(text) : null;
+    } catch {
+      parsed = text;
+    }
+    return { status: res.status, body: parsed as T };
+  }
+
+  /** GET /api/overtime-claims, optionally filtered by status (?status=...). Throw an Error containing "Not logged in" if login() was not called. */
+  async claims(status?: string): Promise<ApiResult<Array<{ id: string; status: string }>>> {
     const path = status
       ? `/api/overtime-claims?status=${encodeURIComponent(status)}`
       : '/api/overtime-claims';
-    return getJson(this.baseUrl, path, this.token);
+    return this.request('GET', path);
   }
 
   /** POST /api/overtime-claims with the given body. Return status and body (do not throw on 4xx/5xx). */
   async createClaim(input: { employeeId: string; date: string; hours: number; type: string }): Promise<ApiResult<{ id?: string; amount?: number; status?: string; error?: string }>> {
-    if (!this.token) {
-      throw new Error('Not logged in');
-    }
-
-    const res = await fetch(`${this.baseUrl}/api/overtime-claims`, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${this.token}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(input),
-    });
-
-    const body = await res.json();
-    return { status: res.status, body };
+    return this.request('POST', '/api/overtime-claims', input);
   }
 }
