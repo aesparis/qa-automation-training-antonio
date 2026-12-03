@@ -8,7 +8,7 @@ export interface ApiResult<T> {
 
 /** POST {baseUrl}/api/auth/login and return the token. On any status other than 200, throw an Error whose message contains the status code (e.g. "Login failed: 401"). */
 export async function login(baseUrl: string, username: string, password: string): Promise<string> {
-  // TODO (use fetch with method 'POST', a JSON body and the Content-Type header; then await res.json())
+  
   const res = await fetch(`${baseUrl}/api/auth/login`, {
     method: 'POST',
     headers: {
@@ -19,13 +19,14 @@ export async function login(baseUrl: string, username: string, password: string)
   if (res.status !== 200) {
     throw new Error(`Login failed: ${res.status}`);
   }
-  const data = await res.json();
-  return data.token;
+  const data = (await res.json()) as { token?: string };
+if (!data.token) throw new Error('Login response had no token');
+return data.token;
 }
 
 /** GET {baseUrl}{path} with an Authorization: Bearer header. Return the status and the parsed JSON body. Never throw on 4xx/5xx: return them. */
 export async function getJson<T>(baseUrl: string, path: string, token: string): Promise<ApiResult<T>> {
-  // TODO
+
   const res = await fetch(`${baseUrl}${path}`, {
     headers: {
       'Authorization': `Bearer ${token}`,
@@ -47,7 +48,7 @@ export class TallyPayClient {
 
   /** Log in and remember the token. */
   async login(username: string, password: string): Promise<void> {
-    // TODO (reuse the login function above)
+   
     this.token = await login(this.baseUrl, username, password);
   }
 
