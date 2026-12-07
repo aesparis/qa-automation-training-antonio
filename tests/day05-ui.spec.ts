@@ -14,6 +14,7 @@ await page.goto('/');
   await page.getByLabel('Username').fill('ana.admin');
   await page.getByLabel('Password').fill('Train#2026xx');
   await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByText('Invalid username or password')).toBeVisible();
 });
 
 test('TODO 2: a Payroll Viewer does not see the "New claim" link or any Approve button', async ({ page }) => {
