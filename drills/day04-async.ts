@@ -6,6 +6,22 @@ export interface ApiResult<T> {
   body: T;
 }
 
+async function requestJson<T>(url: string, options: RequestInit): Promise<ApiResult<T>> {
+  const res = await fetch(url, options);
+  const text = await res.text();
+  let body: unknown = null;
+
+  if (text.trim()) {
+    try {
+      body = JSON.parse(text);
+    } catch {
+      body = text;
+    }
+  }
+
+  return { status: res.status, body: body as T };
+}
+
 /** POST {baseUrl}/api/auth/login and return the token. On any status other than 200, throw an Error whose message contains the status code (e.g. "Login failed: 401"). */
 export async function login(baseUrl: string, username: string, password: string): Promise<string> {
   
@@ -26,16 +42,9 @@ export async function login(baseUrl: string, username: string, password: string)
 
 /** GET {baseUrl}{path} with an Authorization: Bearer header. Return the status and the parsed JSON body. Never throw on 4xx/5xx: return them. */
 export async function getJson<T>(baseUrl: string, path: string, token: string): Promise<ApiResult<T>> {
-
-  const res = await fetch(`${baseUrl}${path}`, {
-    headers: {
-      'Authorization': `Bearer ${token}`,
-    },
+  return requestJson<T>(`${baseUrl}${path}`, {
+    headers: { 'Authorization': `Bearer ${token}` },
   });
-  const text = await res.text();
-   let body: unknown = null;
-   try { body = text ? JSON.parse(text) : null; } catch { body = text; }
-   return { status: res.status, body: body as T };
 }
 
 /** A tiny API client. This is the same idea as a Page Object, but for an API. */
@@ -68,15 +77,7 @@ export class TallyPayClient {
       options.body = JSON.stringify(body);
     }
 
-    const res = await fetch(`${this.baseUrl}${path}`, options);
-    const text = await res.text();
-    let parsed: unknown = null;
-    try {
-      parsed = text ? JSON.parse(text) : null;
-    } catch {
-      parsed = text;
-    }
-    return { status: res.status, body: parsed as T };
+    return requestJson<T>(`${this.baseUrl}${path}`, options);
   }
 
   /** GET /api/overtime-claims, optionally filtered by status (?status=...). Throw an Error containing "Not logged in" if login() was not called. */
