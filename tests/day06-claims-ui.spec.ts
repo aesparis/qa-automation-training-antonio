@@ -26,7 +26,8 @@ test('admin creates a Regular claim and sees the amount in the success message',
   await page.getByLabel('Note').fill('Test');
   await page.getByRole('button', { name: 'Submit claim' }).click();
 
-  await expect(page.getByRole('status')).toHaveText(/Claim OT-\d+ submitted.*amount ₱[\d,]+\.\d{2}/);
+  const expected = 95 * 2 * 1.25;
+  await expect(page.getByRole('status')).toContainText(`amount ₱${expected.toFixed(2)}`);
 });
 
 test('second admin approves OT-5001', async ({ page }) => {
@@ -46,8 +47,8 @@ test('creator does not see an Approve button on their own claim', async ({ page 
 });
 
 test('second admin rejects OT-5001 with a reason', async ({ page }) => {
-  test.fail(true, 'BUG-001-rejection-row-status.md');
-  
+  test.fail(true, 'defects/BUG-001-rejection-row-status.md');
+
   await signInAs(page, 'ben.admin');
   const row = claimRow(page, 'OT-5001');
 
