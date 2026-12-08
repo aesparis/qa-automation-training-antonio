@@ -1,6 +1,5 @@
 What await does?
-- It will wait until the promise is completed
-- It can be used only in an async function
-- It only pause the async function where the await is used not the whole javascript code
-- A missing await will make the output unreliable
-- A missing await could possibly crash the application since it will continue to execute each line of code even without the promise is settled
+- If there's await, it will wait until the promise is completed  If there's no await, code proceeds to execute the next line even if the promise is not met
+ Code link - await page.goto('http://localhost:4020/');
+In the code link, if there's no await there it calls the page and then proceed executing the next line of code
+- await also works at the top level of a module
