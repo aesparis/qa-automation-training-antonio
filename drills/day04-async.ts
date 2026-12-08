@@ -6,9 +6,25 @@ export interface ApiResult<T> {
   body: T;
 }
 
+async function requestJson<T>(url: string, options: RequestInit): Promise<ApiResult<T>> {
+  const res = await fetch(url, options);
+  const text = await res.text();
+  let body: unknown = null;
+
+  if (text.trim()) {
+    try {
+      body = JSON.parse(text);
+    } catch {
+      body = text;
+    }
+  }
+
+  return { status: res.status, body: body as T };
+}
+
 /** POST {baseUrl}/api/auth/login and return the token. On any status other than 200, throw an Error whose message contains the status code (e.g. "Login failed: 401"). */
 export async function login(baseUrl: string, username: string, password: string): Promise<string> {
-  // TODO (use fetch with method 'POST', a JSON body and the Content-Type header; then await res.json())
+  
   const res = await fetch(`${baseUrl}/api/auth/login`, {
     method: 'POST',
     headers: {
@@ -19,20 +35,16 @@ export async function login(baseUrl: string, username: string, password: string)
   if (res.status !== 200) {
     throw new Error(`Login failed: ${res.status}`);
   }
-  const data = await res.json();
-  return data.token;
+  const data = (await res.json()) as { token?: string };
+   if (!data.token) throw new Error('Login response had no token');
+   return data.token;
 }
 
 /** GET {baseUrl}{path} with an Authorization: Bearer header. Return the status and the parsed JSON body. Never throw on 4xx/5xx: return them. */
 export async function getJson<T>(baseUrl: string, path: string, token: string): Promise<ApiResult<T>> {
-  // TODO
-  const res = await fetch(`${baseUrl}${path}`, {
-    headers: {
-      'Authorization': `Bearer ${token}`,
-    },
+  return requestJson<T>(`${baseUrl}${path}`, {
+    headers: { 'Authorization': `Bearer ${token}` },
   });
-  const body = await res.json();
-  return { status: res.status, body };
 }
 
 /** A tiny API client. This is the same idea as a Page Object, but for an API. */
@@ -47,38 +59,37 @@ export class TallyPayClient {
 
   /** Log in and remember the token. */
   async login(username: string, password: string): Promise<void> {
-    // TODO (reuse the login function above)
+   
     this.token = await login(this.baseUrl, username, password);
+  }
+
+  private async request<T>(method: string, path: string, body?: unknown): Promise<ApiResult<T>> {
+    if (!this.token) {
+      throw new Error('Not logged in');
+    }
+
+    const headers: Record<string, string> = {
+      'Authorization': `Bearer ${this.token}`,
+    };
+    const options: RequestInit = { method, headers };
+    if (body !== undefined) {
+      headers['Content-Type'] = 'application/json';
+      options.body = JSON.stringify(body);
+    }
+
+    return requestJson<T>(`${this.baseUrl}${path}`, options);
   }
 
   /** GET /api/overtime-claims, optionally filtered by status (?status=...). Throw an Error containing "Not logged in" if login() was not called. */
   async claims(status?: string): Promise<ApiResult<Array<{ id: string; status: string }>>> {
-    if (!this.token) {
-      throw new Error('Not logged in');
-    }
-
     const path = status
       ? `/api/overtime-claims?status=${encodeURIComponent(status)}`
       : '/api/overtime-claims';
-    return getJson(this.baseUrl, path, this.token);
+    return this.request('GET', path);
   }
 
   /** POST /api/overtime-claims with the given body. Return status and body (do not throw on 4xx/5xx). */
   async createClaim(input: { employeeId: string; date: string; hours: number; type: string }): Promise<ApiResult<{ id?: string; amount?: number; status?: string; error?: string }>> {
-    if (!this.token) {
-      throw new Error('Not logged in');
-    }
-
-    const res = await fetch(`${this.baseUrl}/api/overtime-claims`, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${this.token}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(input),
-    });
-
-    const body = await res.json();
-    return { status: res.status, body };
+    return this.request('POST', '/api/overtime-claims', input);
   }
 }
