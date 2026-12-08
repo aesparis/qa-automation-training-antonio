@@ -20,8 +20,10 @@ export class NewClaimPage {
   readonly message: Locator;
   readonly error: Locator;
   readonly submitClaimButton: Locator;
+  private readonly page: Page;
 
-  constructor(private readonly page: Page) {
+  constructor(page: Page) {
+    this.page = page;
     this.heading = page.getByRole('heading', { name: 'New overtime claim' });
     this.employee = page.getByLabel('Employee');
     this.date = page.getByLabel('Date');

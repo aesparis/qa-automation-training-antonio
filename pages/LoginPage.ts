@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 
 export class LoginPage {
+  private readonly page: Page;
   readonly username: Locator;
   readonly password: Locator;
   readonly signInButton: Locator;
@@ -10,7 +11,8 @@ export class LoginPage {
   readonly passwordInput: Locator;
   readonly loginButton: Locator;
 
-  constructor(private readonly page: Page) {
+  constructor(page: Page) {
+    this.page = page;
     this.username = page.getByLabel('Username');
     this.password = page.getByLabel('Password');
     this.signInButton = page.getByRole('button', { name: 'Sign in' });

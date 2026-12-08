@@ -13,7 +13,10 @@ export class ClaimsPage {
   readonly rejectButton = (claimId: string): Locator =>
     this.page.getByRole('button', { name: `Reject ${claimId}`, exact: true });
 
-  constructor(private readonly page: Page) {
+  private readonly page: Page;
+
+  constructor(page: Page) {
+    this.page = page;
     this.heading = page.getByRole('heading', { name: 'Overtime claims' });
     this.newClaimLink = page.getByRole('link', { name: 'New claim' });
     this.statusFilter = page.getByLabel('Status');
