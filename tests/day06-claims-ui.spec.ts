@@ -26,12 +26,13 @@ test('admin creates a Regular claim and sees the amount in the success message',
   await page.getByRole('link', { name: 'New claim' }).click();
   await page.getByLabel('Employee').selectOption({ label: 'Maria Santos (E101)' });
   await page.getByLabel('Date').fill(today);
-  await page.getByLabel('Hours').fill('2');
+  await page.getByLabel('Hours').fill('3');
   await page.getByLabel('Note').fill('Test');
   await page.getByRole('button', { name: 'Submit claim' }).click();
 
-  const expected = 95 * 2 * 1.25;
+  const expected = 95 * 3 * 1.25;
   await expect(page.getByRole('status')).toContainText(`amount ₱${expected.toFixed(2)}`);
+  await expect(page.getByRole('status')).toHaveText(/Claim OT-\d+ submitted.*amount ₱[\d,]+\.\d{2}/);
 });
 
 test('second admin approves OT-5001', async ({ page }) => {
