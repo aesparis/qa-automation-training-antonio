@@ -32,7 +32,7 @@ test('admin creates a Regular claim and sees the amount in the success message',
 
   const expected = 95 * 3 * 1.25;
   await expect(page.getByRole('status')).toContainText(`amount ₱${expected.toFixed(2)}`);
-  await expect(page.getByRole('status')).not.toHaveText(/Claim OT-\d+ submitted.*amount ₱[\d,]+\.\d{2}/);
+  await expect(page.getByRole('status')).toHaveText(/Claim OT-\d+ submitted.*amount ₱[\d,]+\.\d{2}/);
 });
 
 test('second admin approves OT-5001', async ({ page }) => {
