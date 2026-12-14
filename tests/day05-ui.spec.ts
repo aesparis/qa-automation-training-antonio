@@ -1,37 +1,46 @@
-import { test, expect } from '@playwright/test';
-import type { Page } from '@playwright/test';
+import { test, expect } from './fixtures.js';
+import { ClaimsPage } from '../pages/ClaimsPage.js';
+import { LoginPage } from '../pages/LoginPage.js';
+import { NewClaimPage } from '../pages/NewClaimPage.js';
 
-async function signIn(page: Page, username: string, password = 'Train#2026'): Promise<void> {
-  await page.goto('/');
-  await page.getByLabel('Username').fill(username);
-  await page.getByLabel('Password').fill(password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-}
+test('a wrong password shows an error and stays on the sign-in page', async ({ page }) => {
+  const loginPage = new LoginPage(page);
 
-test.beforeEach(async ({ request }) => {
-  await request.post('/api/test/reset');
+  await loginPage.login('ana.admin', 'Train#2026xx');
+  await expect(loginPage.error).toHaveText('Invalid username or password');
+  await expect(loginPage.heading).toBeVisible();
 });
 
-test('TODO 1: a wrong password shows "Invalid username or password" and stays on the sign-in page', async ({ page }) => {
+test('a Payroll Viewer does not see the New claim link or any Approve button', async ({ page, loginAs }) => {
+  await loginAs('vic.viewer');
+  const claimsPage = new ClaimsPage(page);
 
-  await signIn(page, 'ana.admin', 'Train#2026xx');
-  await expect(page.getByRole('alert')).toHaveText('Invalid username or password');
-  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await expect(claimsPage.table.getByTestId('status').first()).toBeVisible();
+  await expect(claimsPage.newClaimLink).toBeHidden();
+  await expect(claimsPage.table.getByRole('button', { name: /Approve/ })).toHaveCount(0);
 });
 
-test('TODO 2: a Payroll Viewer does not see the "New claim" link or any Approve button', async ({ page }) => {
+test('the Submitted status filter shows only Submitted claims', async ({ page, loginAs }) => {
+  await loginAs('ana.admin');
+  const claimsPage = new ClaimsPage(page);
 
-  await signIn(page, 'vic.viewer');
-  await expect(page.getByTestId('status').first()).toBeVisible();
-  await expect(page.getByRole('link', { name: 'New claim' })).toBeHidden();
-  await expect(page.getByRole('button', { name: /Approve/ })).toHaveCount(0);
-});
-
-test('TODO 3: the Status filter "Submitted" shows only Submitted claims', async ({ page }) => {
-
-  await signIn(page, 'ana.admin');
-  await page.getByLabel('Status').selectOption('Submitted');
-  const statuses = page.getByTestId('status');
+  await claimsPage.statusFilter.selectOption('Submitted');
+  const statuses = claimsPage.table.getByTestId('status');
   await expect(statuses.first()).toBeVisible();
   await expect(statuses.filter({ hasNotText: 'Submitted' })).toHaveCount(0);
+});
+
+test('a Payroll Admin can open the new claim form', async ({ page, loginAs }) => {
+  await loginAs('ana.admin');
+  const claimsPage = new ClaimsPage(page);
+
+  await claimsPage.newClaimLink.click();
+
+  const newClaimPage = new NewClaimPage(page);
+  await expect(newClaimPage.heading).toBeVisible();
+  await expect(newClaimPage.employee).toBeVisible();
+  await expect(newClaimPage.date).toBeVisible();
+  await expect(newClaimPage.hours).toBeVisible();
+  await expect(newClaimPage.type).toBeVisible();
+  await expect(newClaimPage.submitButton).toBeVisible();
 });
