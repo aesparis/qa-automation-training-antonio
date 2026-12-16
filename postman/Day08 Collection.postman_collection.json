@@ -1,0 +1,552 @@
+{
+  "info": {
+    "_postman_id": "2dfc6bb2-9fca-4998-881a-b5c875004212",
+    "name": "Day08 Collection",
+    "description": "Checks TallyPay authentication, claim lifecycle operations, persisted claim state, and invalid state transitions.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_exporter_id": "60308854",
+    "_collection_link": "https://go.postman.co/collection/60308854-2dfc6bb2-9fca-4998-881a-b5c875004212?source=collection_link"
+  },
+  "item": [
+    {
+      "name": "Post Get Bearer Token",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Status code is 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "pm.test(\"Response has token\", function () {",
+              "    pm.expect(pm.response.json()).to.have.property(\"token\");",
+              "});",
+              "",
+              "pm.test(\"Response has username\", function () {",
+              "    pm.expect(pm.response.json()).to.have.property(\"username\");",
+              "});",
+              "",
+              "if (pm.response.code === 200) {",
+              "    const json = pm.response.json();",
+              "    if (json.token) {",
+              "        pm.environment.set(\"token\", json.token);",
+              "    }",
+              "}"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "auth": {
+          "type": "noauth"
+        },
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"username\": \"ana.admin\",\n    \"password\": \"Train#2026\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/auth/login",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "auth",
+            "login"
+          ]
+        },
+        "description": "Checks Ana's login succeeds with a token and username, then saves the bearer token for later requests."
+      },
+      "response": []
+    },
+    {
+      "name": "Get Health Check",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Status code is 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "pm.test(\"Response has valid JSON structure\", function () {",
+              "    const jsonData = pm.response.json();",
+              "    pm.expect(jsonData).to.have.property(\"ok\", true);",
+              "    pm.expect(jsonData).to.have.property(\"version\");",
+              "    pm.expect(jsonData).to.have.property(\"today\");",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/health",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "health"
+          ]
+        },
+        "description": "Checks the health endpoint returns HTTP 200 with its status, version, and current date."
+      },
+      "response": []
+    },
+    {
+      "name": "Get Me",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Status code is 200\", function () {",
+              "  pm.response.to.have.status(200);",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/me",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "me"
+          ]
+        },
+        "description": "Checks the saved bearer token authenticates the current-user request."
+      },
+      "response": []
+    },
+    {
+      "name": "Create claim",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Status code is 201\", function () {",
+              "    pm.response.to.have.status(201);",
+              "});",
+              "",
+              "const json = pm.response.json();",
+              "",
+              "pm.test(\"Claim has status Submitted\", function () {",
+              "    pm.expect(json.status).to.eql(\"Submitted\");",
+              "});",
+              "",
+              "pm.test(\"Claim amount is a positive number\", function () {",
+              "    pm.expect(json.amount).to.be.a(\"number\");",
+              "    pm.expect(json.amount).to.be.above(0);",
+              "});",
+              "",
+              "pm.test(\"Claim createdBy is ana.admin\", function () {",
+              "    pm.expect(json.createdBy).to.eql(\"ana.admin\");",
+              "});",
+              "",
+              "if (pm.response.code === 201 && json.id) {",
+              "    pm.environment.set(\"claimId\", json.id);",
+              "    pm.environment.set(\"claimAmount\", json.amount);",
+              "}"
+            ],
+            "type": "text/javascript",
+            "packages": {},
+            "requests": {}
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"employeeId\":\"E102\",\"date\":\"2026-12-15\",\"hours\":2,\"type\":\"Regular\",\"note\":\"Postman test claim\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/overtime-claims",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "overtime-claims"
+          ]
+        },
+        "description": "Checks claim creation returns HTTP 201 with Submitted status, a positive amount, and Ana as creator."
+      },
+      "response": []
+    },
+    {
+      "name": "Get claim (Submitted)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Status code is 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "const json = pm.response.json();",
+              "",
+              "pm.test(\"Claim id matches stored claimId\", function () {",
+              "    pm.expect(json.id).to.eql(pm.environment.get(\"claimId\"));",
+              "});",
+              "",
+              "pm.test(\"Claim status is Submitted\", function () {",
+              "    pm.expect(json.status).to.eql(\"Submitted\");",
+              "});",
+              "",
+              "pm.test(\"Amount matches the created claim\", function () {",
+              "    pm.expect(json.amount).to.eql(Number(pm.environment.get(\"claimAmount\")));",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/overtime-claims/{{claimId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "overtime-claims",
+            "{{claimId}}"
+          ]
+        },
+        "description": "Checks the created claim is stored with its expected ID, Submitted status, and amount."
+      },
+      "response": []
+    },
+    {
+      "name": "Login as ben.admin",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Status code is 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "const json = pm.response.json();",
+              "",
+              "pm.test(\"Response has token\", function () {",
+              "    pm.expect(json).to.have.property(\"token\");",
+              "});",
+              "",
+              "pm.test(\"Logged in as ben.admin\", function () {",
+              "    pm.expect(json.username).to.eql(\"ben.admin\");",
+              "});",
+              "",
+              "// Saved separately so ana.admin's {{token}} is not overwritten",
+              "if (pm.response.code === 200 && json.token) {",
+              "    pm.environment.set(\"tokenBen\", json.token);",
+              "}"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer 6eefdefc3edec79890b80f742e70a424",
+            "disabled": true
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"username\":\"ben.admin\",\"password\":\"Train#2026\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/auth/login",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "auth",
+            "login"
+          ]
+        },
+        "description": "Checks Ben's login succeeds and saves his bearer token for approval and payment requests."
+      },
+      "response": []
+    },
+    {
+      "name": "Approve claim",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Status code is 200 or 409\", function () {",
+              "    pm.expect(pm.response.code).to.be.oneOf([200, 409]);",
+              "});",
+              "",
+              "const json = pm.response.json();",
+              "",
+              "if (pm.response.code === 200) {",
+              "    pm.test(\"Claim status is Approved\", function () {",
+              "        pm.expect(json.status).to.eql(\"Approved\");",
+              "    });",
+              "",
+              "    pm.test(\"Approved by ben.admin\", function () {",
+              "        pm.expect(json.approvedBy).to.eql(\"ben.admin\");",
+              "    });",
+              "} else if (pm.response.code === 409) {",
+              "    pm.test(\"Error message indicates already approved\", function () {",
+              "        pm.expect(json.error).to.contain(\"Cannot approve a Approved claim\");",
+              "    });",
+              "}"
+            ],
+            "type": "text/javascript",
+            "packages": {},
+            "requests": {}
+          }
+        }
+      ],
+      "request": {
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "6cf69d96da13100a1355ec25cc7f0dc0",
+              "type": "string"
+            }
+          ]
+        },
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenBen}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/overtime-claims/{{claimId}}/approve",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "overtime-claims",
+            "{{claimId}}",
+            "approve"
+          ]
+        },
+        "description": "Checks Ben can approve Ana's claim and is recorded as the approver."
+      },
+      "response": []
+    },
+    {
+      "name": "Pay claim",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Status code is 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "pm.test(\"Claim status is Paid\", function () {",
+              "    pm.expect(pm.response.json().status).to.eql(\"Paid\");",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenBen}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/overtime-claims/{{claimId}}/pay",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "overtime-claims",
+            "{{claimId}}",
+            "pay"
+          ]
+        },
+        "description": "Checks Ben can pay the approved claim and the response status is Paid."
+      },
+      "response": []
+    },
+    {
+      "name": "Get claim (Paid)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Status code is 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "const json = pm.response.json();",
+              "",
+              "pm.test(\"Claim id matches stored claimId\", function () {",
+              "    pm.expect(json.id).to.eql(pm.environment.get(\"claimId\"));",
+              "});",
+              "",
+              "pm.test(\"Claim status is Paid\", function () {",
+              "    pm.expect(json.status).to.eql(\"Paid\");",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/overtime-claims/{{claimId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "overtime-claims",
+            "{{claimId}}"
+          ]
+        },
+        "description": "Checks the paid claim remains stored with its ID and Paid status."
+      },
+      "response": []
+    },
+    {
+      "name": "Invalid move - Approve paid claim (409)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Status code is 409 Conflict\", function () {",
+              "    pm.response.to.have.status(409);",
+              "});",
+              "",
+              "pm.test(\"Error message is returned\", function () {",
+              "    pm.expect(pm.response.json()).to.have.property(\"error\");",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenBen}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/overtime-claims/{{claimId}}/approve",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "overtime-claims",
+            "{{claimId}}",
+            "approve"
+          ]
+        },
+        "description": "Checks approving an already-paid claim is rejected with HTTP 409 and an error."
+      },
+      "response": []
+    }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": ""
+    },
+    {
+      "key": "auth_secret_1co4",
+      "secret": true
+    }
+  ]
+}
