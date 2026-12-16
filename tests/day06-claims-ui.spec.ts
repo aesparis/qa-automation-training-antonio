@@ -1,15 +1,13 @@
 import { test, expect } from './fixtures.js';
 import { ClaimsPage } from '../pages/ClaimsPage.js';
-import { LoginPage } from '../pages/LoginPage.js';
 import { NewClaimPage } from '../pages/NewClaimPage.js';
 
-test('admin creates a Regular claim and sees the amount in the success message', async ({ page, request }) => {
+test('admin creates a Regular claim and sees the amount in the success message', async ({ page, request, loginAs }) => {
   const healthResponse = await request.get('/api/health');
   expect(healthResponse.ok()).toBe(true);
   const { today } = await healthResponse.json();
 
-  const loginPage = new LoginPage(page);
-  await loginPage.login('ana.admin', 'Train#2026');
+  await loginAs('ana.admin');
 
   const claimsPage = new ClaimsPage(page);
   await claimsPage.newClaimLink.click();
@@ -23,9 +21,9 @@ test('admin creates a Regular claim and sees the amount in the success message',
     note: 'Test',
   });
 
-  const expected = 95 * 3 * 1.25;
-  await expect(newClaimPage.message).toContainText(`amount ₱${expected.toFixed(2)}`);
-  await expect(newClaimPage.message).toHaveText(/Claim OT-\d+ submitted.*amount ₱[\d,]+\.\d{2}/);
+  const expected = '356.25'; // 95/h x 3 h x 1.25 (Regular)
+  await expect(newClaimPage.message).toContainText(`amount ₱${expected}`);
+  await expect(newClaimPage.message).toContainText(/Claim OT-\d+ submitted/);
 });
 
 test('second admin approves OT-5001', async ({ page, loginAs }) => {
@@ -36,9 +34,8 @@ test('second admin approves OT-5001', async ({ page, loginAs }) => {
   await expect(claimsPage.claimRow('OT-5001').getByTestId('status')).toHaveText('Approved');
 });
 
-test('creator does not see an Approve button on their own claim', async ({ page }) => {
-  const loginPage = new LoginPage(page);
-  await loginPage.login('ana.admin', 'Train#2026');
+test('creator does not see an Approve button on their own claim', async ({ page, loginAs }) => {
+  await loginAs('ana.admin');
 
   const claimsPage = new ClaimsPage(page);
   const row = claimsPage.claimRow('OT-5001');
