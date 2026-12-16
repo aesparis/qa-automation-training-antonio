@@ -7,9 +7,6 @@ export class LoginPage {
   readonly signInButton: Locator;
   readonly heading: Locator;
   readonly error: Locator;
-  readonly usernameInput: Locator;
-  readonly passwordInput: Locator;
-  readonly loginButton: Locator;
 
   constructor(page: Page) {
     this.page = page;
@@ -18,9 +15,6 @@ export class LoginPage {
     this.signInButton = page.getByRole('button', { name: 'Sign in' });
     this.heading = page.getByRole('heading', { name: 'Sign in' });
     this.error = page.getByRole('alert');
-    this.usernameInput = this.username;
-    this.passwordInput = this.password;
-    this.loginButton = this.signInButton;
   }
 
   async login(username: string, password: string): Promise<void> {
