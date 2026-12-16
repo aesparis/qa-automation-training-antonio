@@ -1,4 +1,4 @@
-# BUG-001: Invalid bearer token returns 500 instead of 401
+# BUG-002: Invalid bearer token returns 500 instead of 401
 # Environment: http://localhost:4020/
 # Sandbox version: TallyPay Overtime sandbox v1.0.0 on http://localhost:4020  (today = 2026-12-10)
 
@@ -25,7 +25,17 @@ GET /api/me -> 401 (0 ms)
 GET /api/me -> 500 (1 ms)
 
 
-## Severity: Critical - because the server returns an internal error
+## Impact
+
+Clients sending an invalid token receive a server-error response instead of an authentication failure. They may treat the issue as a service outage or retry unnecessarily, while monitoring records a false server error. This report does not demonstrate unauthorized access to protected data.
+
+## Severity
+
+**Medium** — Authentication is not bypassed, but routine invalid credentials become server errors, making client handling and operational monitoring less reliable.
+
+## Evidence
+ 
+Can be found at: defects\evidence\BUG-002-invalid-token-returns-500.png
 
 ## Run
 

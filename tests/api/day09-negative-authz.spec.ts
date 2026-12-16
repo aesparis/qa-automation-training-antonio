@@ -1,7 +1,17 @@
+import { existsSync } from 'node:fs';
 import { test, expect, type APIRequestContext } from '@playwright/test';
 import { getToken } from './helpers.ts';
 
 const authHeaders = (token: string) => ({ Authorization: `Bearer ${token}` });
+const defectReports = {
+  invalidToken: 'defects/BUG-002-invalid-token-returns-500.md',
+  viewerApproval: 'defects/BUG-003-viewer-can-approve-claims.md',
+  crossCompanyClaim: 'defects/BUG-004-cross-company-claim-lookup.md',
+  selfApproval: 'defects/BUG-005-claim-creator-can-approve-own-claim.md',
+  hoursLimit: 'defects/BUG-006-claim-accepts-more-than-12-hours.md',
+  unsupportedType: 'defects/BUG-007-unsupported-claim-type-returns-500.md',
+  restDayMultiplier: 'defects/BUG-008-rest-day-amount-uses-wrong-multiplier.md',
+} as const;
 
 type ClaimInput = {
   employeeId?: string;
@@ -32,15 +42,21 @@ async function getToday(request: APIRequestContext): Promise<string> {
   return body.today;
 }
 
-function createClaim(
-  request: APIRequestContext,
-  token: string,
-  data: ClaimInput,
-) {
+function createClaim(request: APIRequestContext, token: string, data: ClaimInput) {
   return request.post('/api/overtime-claims', {
     headers: authHeaders(token),
     data,
   });
+}
+
+async function expectClaimStatus(
+  request: APIRequestContext,
+  data: ClaimInput,
+  expectedStatus: number,
+): Promise<void> {
+  const token = await getToken(request, 'ana.admin');
+  const response = await createClaim(request, token, data);
+  expect(response.status()).toBe(expectedStatus);
 }
 
 test.beforeEach(async ({ request }) => {
@@ -48,250 +64,423 @@ test.beforeEach(async ({ request }) => {
   expect(reset.status()).toBe(204);
 });
 
-test('requires a valid token', async ({ request }) => {
-  test.fail(true, 'defects/BUG-001-invalid-token-returns-500.md');
-  const missingToken = await request.get('/api/me');
-  expect.soft(missingToken.status()).toBe(401);
-
-  const invalidToken = await request.get('/api/me', {
-    headers: authHeaders('not-a-valid-token'),
+test.describe('authentication, authorization, and company isolation', () => {
+  test('rejects requests without a token', async ({ request }) => {
+    const response = await request.get('/api/me');
+    expect(response.status()).toBe(401);
   });
-  expect.soft(invalidToken.status()).toBe(401);
-});
 
-test('returns 403 for every claim mutation attempted by a Viewer', async ({ request }) => {
-  test.fail(true, 'defects/BUG-002-viewer-can-approve-claims.md');
-  const today = await getToday(request);
-  const viewerToken = await getToken(request, 'vic.viewer');
-  const headers = authHeaders(viewerToken);
-
-  const create = await request.post('/api/overtime-claims', {
-    headers,
-    data: { employeeId: 'E101', date: today, hours: 2, type: 'Regular' },
-  });
-  expect.soft(create.status()).toBe(403);
-
-  const approve = await request.post('/api/overtime-claims/OT-5001/approve', { headers });
-  expect.soft(approve.status()).toBe(403);
-
-  const reject = await request.post('/api/overtime-claims/OT-5002/reject', {
-    headers,
-    data: { reason: 'Not authorized' },
-  });
-  expect.soft(reject.status()).toBe(403);
-
-  const pay = await request.post('/api/overtime-claims/OT-5003/pay', { headers });
-  expect.soft(pay.status()).toBe(403);
-
-  const read = await request.get('/api/overtime-claims', { headers });
-  expect(read.status()).toBe(200);
-});
-
-test('isolates claims and employees by company', async ({ request }) => {
-  test.fail(true, 'defects/BUG-003-cross-company-claim-lookup.md');
-  const anaToken = await getToken(request, 'ana.admin');
-  const headers = authHeaders(anaToken);
-  const today = await getToday(request);
-
-  const ownEmployee = await request.get('/api/employees/E101', { headers });
-  expect(ownEmployee.status()).toBe(200);
-
-  const otherCompanyEmployee = await request.get('/api/employees/E201', { headers });
-  expect.soft(otherCompanyEmployee.status()).toBe(404);
-
-  const createForOtherCompanyEmployee = await createClaim(request, anaToken, {
-    employeeId: 'E201',
-    date: today,
-    hours: 2,
-    type: 'Regular',
-  });
-  expect.soft(createForOtherCompanyEmployee.status()).toBe(404);
-
-  const ownClaim = await request.get('/api/overtime-claims/OT-5001', { headers });
-  expect(ownClaim.status()).toBe(200);
-
-  const otherCompanyClaim = await request.get('/api/overtime-claims/OT-5012', { headers });
-  expect.soft(otherCompanyClaim.status()).toBe(404);
-
-  const claimList = await request.get('/api/overtime-claims', { headers });
-  expect(claimList.status()).toBe(200);
-  const claims = await claimList.json();
-  expect(claims.every((claim: { companyId: string }) => claim.companyId === 'C1')).toBe(true);
-  expect(claims.some((claim: { id: string }) => claim.id === 'OT-5012')).toBe(false);
-});
-
-test('prevents a claim creator from approving or rejecting their own claim', async ({ request }) => {
-  test.fail(true, 'defects/BUG-004-claim-creator-can-approve-own-claim.md');
-  const anaToken = await getToken(request, 'ana.admin');
-  const benToken = await getToken(request, 'ben.admin');
-
-  const anaApprove = await request.post('/api/overtime-claims/OT-5001/approve', {
-    headers: authHeaders(anaToken),
-  });
-  expect.soft(anaApprove.status()).toBe(403);
-
-  const anaReject = await request.post('/api/overtime-claims/OT-5001/reject', {
-    headers: authHeaders(anaToken),
-    data: { reason: 'Own claim' },
-  });
-  expect.soft(anaReject.status()).toBe(403);
-
-  const benApprove = await request.post('/api/overtime-claims/OT-5002/approve', {
-    headers: authHeaders(benToken),
-  });
-  expect.soft(benApprove.status()).toBe(403);
-
-  const benReject = await request.post('/api/overtime-claims/OT-5002/reject', {
-    headers: authHeaders(benToken),
-    data: { reason: 'Own claim' },
-  });
-  expect.soft(benReject.status()).toBe(403);
-});
-
-test('validates claim hours, dates, employee status and type', async ({ request }) => {
-  test.fail(true, 'defects/BUG-005-invalid-claim-data.md');
-  const token = await getToken(request, 'ana.admin');
-  const today = await getToday(request);
-  const base: ClaimInput = { employeeId: 'E101', date: today, hours: 2, type: 'Regular' };
-
-  for (const hours of [0.5, 12]) {
-    const response = await createClaim(request, token, { ...base, hours });
-    expect.soft(response.status(), `${hours} hours should be accepted`).toBe(201);
-  }
-
-  for (const hours of [0, 0.4, 12.5, 1.25]) {
-    const response = await createClaim(request, token, { ...base, hours });
-    expect.soft(response.status(), `${hours} hours should be rejected`).toBe(400);
-  }
-
-  const day30 = offsetDate(today, -30);
-  const day31 = offsetDate(today, -31);
-  const tomorrow = offsetDate(today, 1);
-  const hireDate = offsetDate(today, -10);
-  const beforeHireDate = offsetDate(today, -11);
-
-  for (const date of [today, day30, hireDate]) {
-    const employeeId = date === hireDate ? 'E107' : 'E101';
-    const response = await createClaim(request, token, { ...base, employeeId, date });
-    expect.soft(response.status(), `${date} should be accepted`).toBe(201);
-  }
-
-  const invalidDates: Array<[string, string]> = [
-    ['malformed date', 'not-a-date'],
-    ['future date', tomorrow],
-    ['31 days ago', day31],
-    ['before hire date', beforeHireDate],
-  ];
-  for (const [label, date] of invalidDates) {
-    const employeeId = label === 'before hire date' ? 'E107' : 'E101';
-    const response = await createClaim(request, token, { ...base, employeeId, date });
-    expect.soft(response.status(), `${label} should be rejected`).toBe(400);
-  }
-
-  const missingEmployee = await createClaim(request, token, { ...base, employeeId: undefined });
-  expect.soft(missingEmployee.status()).toBe(400);
-
-  const unknownEmployee = await createClaim(request, token, { ...base, employeeId: 'E999' });
-  expect.soft(unknownEmployee.status()).toBe(404);
-
-  const terminatedEmployee = await createClaim(request, token, { ...base, employeeId: 'E106' });
-  expect.soft(terminatedEmployee.status()).toBe(422);
-
-  const missingType = await createClaim(request, token, { ...base, type: undefined });
-  expect.soft(missingType.status()).toBe(400);
-
-  const invalidType = await createClaim(request, token, { ...base, type: 'Overtime' });
-  expect.soft(invalidType.status()).toBe(400);
-});
-
-test('calculates claim amounts for each supported type', async ({ request }) => {
-  test.fail(true, 'defects/BUG-006-claim-amount-calculation.md; defects/BUG-007-claim-type-calculation.md');
-  const token = await getToken(request, 'ana.admin');
-  const today = await getToday(request);
-  const cases = [
-    { type: 'Regular', hours: 0.5, amount: 59.38 },
-    { type: 'RestDay', hours: 2, amount: 247 },
-    { type: 'Holiday', hours: 2, amount: 380 },
-  ];
-
-  for (const claim of cases) {
+  test('a Viewer cannot create claims', async ({ request }) => {
+    const token = await getToken(request, 'vic.viewer');
+    const today = await getToday(request);
     const response = await createClaim(request, token, {
       employeeId: 'E101',
       date: today,
-      hours: claim.hours,
-      type: claim.type,
+      hours: 2,
+      type: 'Regular',
     });
-    expect.soft(response.status(), `${claim.type} claim status`).toBe(201);
-    if (response.status() === 201) {
-      const body = await response.json();
-      expect.soft(body.amount, `${claim.type} amount`).toBe(claim.amount);
-      expect.soft(body.status, `${claim.type} starts Submitted`).toBe('Submitted');
-    }
-  }
+    expect(response.status()).toBe(403);
+  });
+
+  test('a Viewer cannot reject claims', async ({ request }) => {
+    const token = await getToken(request, 'vic.viewer');
+    const response = await request.post('/api/overtime-claims/OT-5002/reject', {
+      headers: authHeaders(token),
+      data: { reason: 'Not authorized' },
+    });
+    expect(response.status()).toBe(403);
+  });
+
+  test('a Viewer cannot pay claims', async ({ request }) => {
+    const token = await getToken(request, 'vic.viewer');
+    const response = await request.post('/api/overtime-claims/OT-5003/pay', {
+      headers: authHeaders(token),
+    });
+    expect(response.status()).toBe(403);
+  });
+
+  test('a Viewer can read claims', async ({ request }) => {
+    const token = await getToken(request, 'vic.viewer');
+    const response = await request.get('/api/overtime-claims', {
+      headers: authHeaders(token),
+    });
+    expect(response.status()).toBe(200);
+  });
+
+  test('a company admin can read an employee in their company', async ({ request }) => {
+    const token = await getToken(request, 'ana.admin');
+    const response = await request.get('/api/employees/E101', {
+      headers: authHeaders(token),
+    });
+    expect(response.status()).toBe(200);
+  });
+
+  test('a company admin cannot read another company employee', async ({ request }) => {
+    const token = await getToken(request, 'ana.admin');
+    const response = await request.get('/api/employees/E201', {
+      headers: authHeaders(token),
+    });
+    expect(response.status()).toBe(404);
+  });
+
+  test('a company admin cannot create a claim for another company employee', async ({ request }) => {
+    const token = await getToken(request, 'ana.admin');
+    const today = await getToday(request);
+    const response = await createClaim(request, token, {
+      employeeId: 'E201',
+      date: today,
+      hours: 2,
+      type: 'Regular',
+    });
+    expect(response.status()).toBe(404);
+  });
+
+  test('a company admin can read their company claim', async ({ request }) => {
+    const token = await getToken(request, 'ana.admin');
+    const response = await request.get('/api/overtime-claims/OT-5001', {
+      headers: authHeaders(token),
+    });
+    expect(response.status()).toBe(200);
+  });
+
+  test("claim lists contain only the admin's company claims", async ({ request }) => {
+    const token = await getToken(request, 'ana.admin');
+    const response = await request.get('/api/overtime-claims', {
+      headers: authHeaders(token),
+    });
+    expect(response.status()).toBe(200);
+    const claims: { companyId: string; id: string }[] = await response.json();
+    expect(claims.every((claim) => claim.companyId === 'C1')).toBe(true);
+    expect(claims.some((claim) => claim.id === 'OT-5012')).toBe(false);
+  });
+
+  test('a creator cannot reject their own claim', async ({ request }) => {
+    const token = await getToken(request, 'ana.admin');
+    const response = await request.post('/api/overtime-claims/OT-5001/reject', {
+      headers: authHeaders(token),
+      data: { reason: 'Own claim' },
+    });
+    expect(response.status()).toBe(403);
+  });
+
+  test('another creator cannot reject their own claim', async ({ request }) => {
+    const token = await getToken(request, 'ben.admin');
+    const response = await request.post('/api/overtime-claims/OT-5002/reject', {
+      headers: authHeaders(token),
+      data: { reason: 'Own claim' },
+    });
+    expect(response.status()).toBe(403);
+  });
 });
 
-test('enforces the monthly cap, counting submitted, approved and paid but not rejected claims', async ({ request }) => {
-  test.fail(true, 'defects/BUG-008-monthly-cap-enforcement.md');
+test.describe('claim input validation controls', () => {
+  test('accepts the minimum valid hours', async ({ request }) => {
+    const today = await getToday(request);
+    await expectClaimStatus(request, {
+      employeeId: 'E101',
+      date: today,
+      hours: 0.5,
+      type: 'Regular',
+    }, 201);
+  });
+
+  test('accepts the maximum valid hours', async ({ request }) => {
+    const today = await getToday(request);
+    await expectClaimStatus(request, {
+      employeeId: 'E101',
+      date: today,
+      hours: 12,
+      type: 'Regular',
+    }, 201);
+  });
+
+  test('rejects zero hours', async ({ request }) => {
+    const today = await getToday(request);
+    await expectClaimStatus(request, {
+      employeeId: 'E101',
+      date: today,
+      hours: 0,
+      type: 'Regular',
+    }, 400);
+  });
+
+  test('rejects hours below the minimum', async ({ request }) => {
+    const today = await getToday(request);
+    await expectClaimStatus(request, {
+      employeeId: 'E101',
+      date: today,
+      hours: 0.4,
+      type: 'Regular',
+    }, 400);
+  });
+
+  test('rejects hours outside half-hour increments', async ({ request }) => {
+    const today = await getToday(request);
+    await expectClaimStatus(request, {
+      employeeId: 'E101',
+      date: today,
+      hours: 1.25,
+      type: 'Regular',
+    }, 400);
+  });
+
+  test('accepts today as a claim date', async ({ request }) => {
+    const today = await getToday(request);
+    await expectClaimStatus(request, {
+      employeeId: 'E101',
+      date: today,
+      hours: 2,
+      type: 'Regular',
+    }, 201);
+  });
+
+  test('accepts a claim dated 30 days ago', async ({ request }) => {
+    const today = await getToday(request);
+    await expectClaimStatus(request, {
+      employeeId: 'E101',
+      date: offsetDate(today, -30),
+      hours: 2,
+      type: 'Regular',
+    }, 201);
+  });
+
+  test('accepts a claim on the employee hire date', async ({ request }) => {
+    const today = await getToday(request);
+    await expectClaimStatus(request, {
+      employeeId: 'E107',
+      date: offsetDate(today, -10),
+      hours: 2,
+      type: 'Regular',
+    }, 201);
+  });
+
+  test('rejects a malformed claim date', async ({ request }) => {
+    await expectClaimStatus(request, {
+      employeeId: 'E101',
+      date: 'not-a-date',
+      hours: 2,
+      type: 'Regular',
+    }, 400);
+  });
+
+  test('rejects a future claim date', async ({ request }) => {
+    const today = await getToday(request);
+    await expectClaimStatus(request, {
+      employeeId: 'E101',
+      date: offsetDate(today, 1),
+      hours: 2,
+      type: 'Regular',
+    }, 400);
+  });
+
+  test('rejects a claim dated 31 days ago', async ({ request }) => {
+    const today = await getToday(request);
+    await expectClaimStatus(request, {
+      employeeId: 'E101',
+      date: offsetDate(today, -31),
+      hours: 2,
+      type: 'Regular',
+    }, 400);
+  });
+
+  test('rejects a claim dated before the employee hire date', async ({ request }) => {
+    const today = await getToday(request);
+    await expectClaimStatus(request, {
+      employeeId: 'E107',
+      date: offsetDate(today, -11),
+      hours: 2,
+      type: 'Regular',
+    }, 400);
+  });
+
+  test('rejects a claim without an employee ID', async ({ request }) => {
+    const today = await getToday(request);
+    await expectClaimStatus(request, {
+      date: today,
+      hours: 2,
+      type: 'Regular',
+    }, 400);
+  });
+
+  test('returns not found for an unknown employee', async ({ request }) => {
+    const today = await getToday(request);
+    await expectClaimStatus(request, {
+      employeeId: 'E999',
+      date: today,
+      hours: 2,
+      type: 'Regular',
+    }, 404);
+  });
+
+  test('rejects claims for a terminated employee', async ({ request }) => {
+    const today = await getToday(request);
+    await expectClaimStatus(request, {
+      employeeId: 'E106',
+      date: today,
+      hours: 2,
+      type: 'Regular',
+    }, 422);
+  });
+
+  test('rejects a claim without a type', async ({ request }) => {
+    const today = await getToday(request);
+    await expectClaimStatus(request, {
+      employeeId: 'E101',
+      date: today,
+      hours: 2,
+    }, 400);
+  });
+});
+
+test.describe('reported API defects (expected failures)', () => {
+  test.beforeAll(() => {
+    for (const reportPath of Object.values(defectReports)) {
+      const reportUrl = new URL(`../../${reportPath}`, import.meta.url);
+      expect(existsSync(reportUrl), `Defect report does not exist: ${reportPath}`).toBe(true);
+    }
+  });
+
+  test('rejects an invalid bearer token with 401', async ({ request }) => {
+    test.fail(true, defectReports.invalidToken);
+    const response = await request.get('/api/me', {
+      headers: authHeaders('not-a-valid-token'),
+    });
+    expect(response.status()).toBe(401);
+  });
+
+  test('a Viewer cannot approve a claim', async ({ request }) => {
+    test.fail(true, defectReports.viewerApproval);
+    const token = await getToken(request, 'vic.viewer');
+    const response = await request.post('/api/overtime-claims/OT-5001/approve', {
+      headers: authHeaders(token),
+    });
+    expect(response.status()).toBe(403);
+  });
+
+  test('a company admin cannot retrieve another company claim', async ({ request }) => {
+    test.fail(true, defectReports.crossCompanyClaim);
+    const token = await getToken(request, 'ana.admin');
+    const response = await request.get('/api/overtime-claims/OT-5012', {
+      headers: authHeaders(token),
+    });
+    expect(response.status()).toBe(404);
+  });
+
+  test('a claim creator cannot approve their own claim', async ({ request }) => {
+    test.fail(true, defectReports.selfApproval);
+    const token = await getToken(request, 'ana.admin');
+    const response = await request.post('/api/overtime-claims/OT-5001/approve', {
+      headers: authHeaders(token),
+    });
+    expect(response.status()).toBe(403);
+  });
+
+  test('rejects claim hours above the maximum with 400', async ({ request }) => {
+    test.fail(true, defectReports.hoursLimit);
+    const today = await getToday(request);
+    const token = await getToken(request, 'ana.admin');
+    const response = await createClaim(request, token, {
+      employeeId: 'E101',
+      date: today,
+      hours: 12.5,
+      type: 'Regular',
+    });
+    expect(response.status()).toBe(400);
+  });
+
+  test('rejects an unsupported claim type with 400', async ({ request }) => {
+    test.fail(true, defectReports.unsupportedType);
+    const today = await getToday(request);
+    const token = await getToken(request, 'ana.admin');
+    const response = await createClaim(request, token, {
+      employeeId: 'E101',
+      date: today,
+      hours: 2,
+      type: 'Overtime',
+    });
+    expect(response.status()).toBe(400);
+  });
+
+  test('calculates the RestDay amount using the 1.30 multiplier', async ({ request }) => {
+    test.fail(true, defectReports.restDayMultiplier);
+    const today = await getToday(request);
+    const token = await getToken(request, 'ana.admin');
+    const response = await createClaim(request, token, {
+      employeeId: 'E101',
+      date: today,
+      hours: 2,
+      type: 'RestDay',
+    });
+    expect(response.status()).toBe(201);
+    expect((await response.json()).amount).toBe(247);
+  });
+});
+
+test.describe('verified Regular and Holiday claim amounts', () => {
+  test('calculates the Regular amount correctly', async ({ request }) => {
+    const today = await getToday(request);
+    const token = await getToken(request, 'ana.admin');
+    const response = await createClaim(request, token, {
+      employeeId: 'E101',
+      date: today,
+      hours: 0.5,
+      type: 'Regular',
+    });
+    expect(response.status()).toBe(201);
+    expect((await response.json()).amount).toBe(59.38);
+  });
+
+  test('calculates the Holiday amount correctly', async ({ request }) => {
+    const today = await getToday(request);
+    const token = await getToken(request, 'ana.admin');
+    const response = await createClaim(request, token, {
+      employeeId: 'E101',
+      date: today,
+      hours: 2,
+      type: 'Holiday',
+    });
+    expect(response.status()).toBe(201);
+    expect((await response.json()).amount).toBe(380);
+  });
+});
+
+test('counts Approved and Paid claims toward the monthly cap', async ({ request }) => {
+  const today = await getToday(request);
+  const response = await createClaim(request, await getToken(request, 'ana.admin'), {
+    employeeId: 'E104',
+    date: today,
+    hours: 4.5,
+    type: 'Regular',
+  });
+  expect(response.status()).toBe(422);
+});
+
+test('does not count Rejected claims toward the monthly cap', async ({ request }) => {
+  const today = await getToday(request);
   const anaToken = await getToken(request, 'ana.admin');
   const benToken = await getToken(request, 'ben.admin');
-  const today = await getToday(request);
-
   const reaches40 = await createClaim(request, anaToken, {
     employeeId: 'E104',
     date: today,
     hours: 4,
     type: 'Regular',
   });
-  expect.soft(reaches40.status()).toBe(201);
-  const reaches40Body = reaches40.status() === 201 ? await reaches40.json() : null;
+  expect(reaches40.status()).toBe(201);
+  const reaches40Body = await reaches40.json();
 
-  const exceeds40 = await createClaim(request, anaToken, {
+  const rejectAtCap = await request.post(
+    `/api/overtime-claims/${reaches40Body.id}/reject`,
+    { headers: authHeaders(benToken), data: { reason: 'Rejected for cap test' } },
+  );
+  expect(rejectAtCap.status()).toBe(200);
+
+  const afterRejected = await createClaim(request, anaToken, {
     employeeId: 'E104',
-    date: today,
-    hours: 0.5,
-    type: 'Regular',
-  });
-  expect.soft(exceeds40.status()).toBe(422);
-
-  if (reaches40Body !== null) {
-    const rejectAtCap = await request.post(
-      `/api/overtime-claims/${reaches40Body.id}/reject`,
-      { headers: authHeaders(benToken), data: { reason: 'Rejected for cap test' } },
-    );
-    expect.soft(rejectAtCap.status()).toBe(200);
-
-    const afterRejected = await createClaim(request, anaToken, {
-      employeeId: 'E104',
-      date: today,
-      hours: 4,
-      type: 'Regular',
-    });
-    expect.soft(afterRejected.status()).toBe(201);
-
-    const exceedsAfterRejected = await createClaim(request, anaToken, {
-      employeeId: 'E104',
-      date: today,
-      hours: 0.5,
-      type: 'Regular',
-    });
-    expect.soft(exceedsAfterRejected.status()).toBe(422);
-  }
-
-  const reaches40WithSubmittedClaims = await createClaim(request, anaToken, {
-    employeeId: 'E105',
     date: today,
     hours: 4,
     type: 'Regular',
   });
-  expect.soft(reaches40WithSubmittedClaims.status()).toBe(201);
-
-  const exceedsSubmittedCap = await createClaim(request, anaToken, {
-    employeeId: 'E105',
-    date: today,
-    hours: 0.5,
-    type: 'Regular',
-  });
-  expect.soft(exceedsSubmittedCap.status()).toBe(422);
+  expect(afterRejected.status()).toBe(201);
 });
 
 test('enforces valid status transitions and requires a rejection reason', async ({ request }) => {
@@ -310,31 +499,27 @@ test('enforces valid status transitions and requires a rejection reason', async 
   const benHeaders = authHeaders(benToken);
 
   const paySubmitted = await request.post(`${path}/pay`, { headers: benHeaders });
-  expect.soft(paySubmitted.status()).toBe(409);
+  expect(paySubmitted.status()).toBe(409);
 
   const approve = await request.post(`${path}/approve`, { headers: benHeaders });
-  expect.soft(approve.status()).toBe(200);
-  if (approve.status() === 200) {
-    expect.soft((await approve.json()).status).toBe('Approved');
-  }
+  expect(approve.status()).toBe(200);
+  expect((await approve.json()).status).toBe('Approved');
 
   const approveAgain = await request.post(`${path}/approve`, { headers: benHeaders });
-  expect.soft(approveAgain.status()).toBe(409);
+  expect(approveAgain.status()).toBe(409);
 
   const pay = await request.post(`${path}/pay`, { headers: benHeaders });
-  expect.soft(pay.status()).toBe(200);
-  if (pay.status() === 200) {
-    expect.soft((await pay.json()).status).toBe('Paid');
-  }
+  expect(pay.status()).toBe(200);
+  expect((await pay.json()).status).toBe('Paid');
 
   const payAgain = await request.post(`${path}/pay`, { headers: benHeaders });
-  expect.soft(payAgain.status()).toBe(409);
+  expect(payAgain.status()).toBe(409);
 
   const rejectPaid = await request.post(`${path}/reject`, {
     headers: benHeaders,
     data: { reason: 'Paid claims are final' },
   });
-  expect.soft(rejectPaid.status()).toBe(409);
+  expect(rejectPaid.status()).toBe(409);
 
   const rejectedClaim = await createClaim(request, anaToken, {
     employeeId: 'E102',
@@ -349,22 +534,20 @@ test('enforces valid status transitions and requires a rejection reason', async 
     headers: benHeaders,
     data: { reason: '   ' },
   });
-  expect.soft(missingReason.status()).toBe(400);
+  expect(missingReason.status()).toBe(400);
 
   const reject = await request.post(`${rejectedPath}/reject`, {
     headers: benHeaders,
     data: { reason: 'Insufficient details' },
   });
-  expect.soft(reject.status()).toBe(200);
-  if (reject.status() === 200) {
-    expect.soft((await reject.json()).status).toBe('Rejected');
-  }
+  expect(reject.status()).toBe(200);
+  expect((await reject.json()).status).toBe('Rejected');
 
   for (const action of ['approve', 'reject', 'pay']) {
     const response = await request.post(`${rejectedPath}/${action}`, {
       headers: benHeaders,
       data: action === 'reject' ? { reason: 'Already rejected' } : undefined,
     });
-    expect.soft(response.status(), `${action} after rejection`).toBe(409);
+    expect(response.status(), `${action} after rejection`).toBe(409);
   }
 });

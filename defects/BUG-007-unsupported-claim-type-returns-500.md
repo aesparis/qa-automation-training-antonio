@@ -1,4 +1,4 @@
-# BUG-006: Unsupported claim type returns 500 instead of 400
+# BUG-007: Unsupported claim type returns 500 instead of 400
 # Environment: http://localhost:4020/
 # Sandbox version: TallyPay Overtime sandbox v1.0.0 on http://localhost:4020  (today = 2026-12-10)
 
@@ -42,7 +42,13 @@ POST /api/overtime-claims -> 400 (1 ms)
 POST /api/overtime-claims -> 500 (0 ms)
 
 
-## Severity: High - because it was not able to handle error request properly
+## Impact
+
+An unsupported claim type is reported as an internal server failure instead of a client validation error. API clients cannot handle it as a correctable input problem, and the server records unnecessary error noise. The report does not show that an invalid claim is created.
+
+## Severity
+
+**Low** — The failure is limited to invalid type input and does not demonstrate bad claim data, unauthorized access, or disruption to valid requests; the incorrect 500 response still reduces diagnosability.
 
 ## Run
 

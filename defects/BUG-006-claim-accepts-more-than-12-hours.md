@@ -1,4 +1,4 @@
-# BUG-005: Claim creation accepts 12.5 hours
+# BUG-006: Claim creation accepts 12.5 hours
 # Environment: http://localhost:4020/
 # Sandbox version: TallyPay Overtime sandbox v1.0.0 on http://localhost:4020  (today = 2026-12-10)
 
@@ -17,7 +17,13 @@ Return **400 Bad Request**. Rule 3 of `sandbox/README.md` sets the inclusive max
 
 Returns **201 Created** and accepts the 12.5-hour claim.
 
-## Severity: High - because it accepted beyond the 12 hour boundary limit which could affect the claim amount
+## Impact
+
+The API accepts an overtime claim above the 12-hour limit, allowing an invalid claim and a higher amount than the business rule permits. If approved, it can also contribute to overtime beyond the monthly cap.
+
+## Severity
+
+**Medium** — The defect can cause excess payable hours and weaken validation, but the report covers a bounded input-validation case rather than a broad authorization or availability failure.
 
 ## Run
 

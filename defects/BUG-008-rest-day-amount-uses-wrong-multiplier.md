@@ -1,4 +1,4 @@
-# BUG-007: RestDay claims use the Regular multiplier
+# BUG-008: RestDay claims use the Regular multiplier
 # Environment: http://localhost:4020/
 # Sandbox version: TallyPay Overtime sandbox v1.0.0 on http://localhost:4020  (today = 2026-12-10)
 
@@ -17,7 +17,13 @@ Amount is **₱247.00**: `95 × 2 × 1.30`, per `sandbox/README.md` rule 4.
 
 Amount is **₱237.50**, which uses the Regular multiplier of 1.25. Regular and Holiday amount controls pass.
 
-## Severity: Critical - because it involves money and the calculation amount is incorrect
+## Impact
+
+Every affected `RestDay` claim is calculated using the lower Regular multiplier. In the reproduced example, the employee receives ₱237.50 instead of ₱247.00, an underpayment of ₱9.50; the discrepancy can accumulate across claims.
+
+## Severity
+
+**High** — This is a systematic payroll calculation error that can lead to incorrect employee payments for all affected RestDay claims.
 
 ## Run
 
