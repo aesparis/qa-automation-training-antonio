@@ -1,84 +1,85 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect } from './fixtures.js';
+import { ClaimsPage } from '../pages/ClaimsPage.js';
+import { NewClaimPage } from '../pages/NewClaimPage.js';
 
-async function signInAs(page: Page, username: string) {
-  await page.goto('/');
-  await page.getByRole('textbox', { name: 'Username' }).fill(username);
-  await page.getByRole('textbox', { name: 'Password' }).fill('Train#2026');
-  await page.getByRole('textbox', { name: 'Password' }).press('Enter');
-  await expect(page.getByRole('heading', { name: 'Overtime claims' })).toBeVisible();
-}
-
-function claimRow(page: Page, claimId: string) {
-  return page.getByRole('row').filter({ hasText: claimId });
-}
-
-test.beforeEach(async ({ request }) => {
-  const response = await request.post('/api/test/reset');
-  expect(response.status()).toBe(204);
-});
-
-test('admin creates a Regular claim and sees the amount in the success message', async ({ page, request }) => {
+test('admin creates a Regular claim and sees the amount in the success message', async ({ page, request, loginAs }) => {
   const healthResponse = await request.get('/api/health');
   expect(healthResponse.ok()).toBe(true);
   const { today } = await healthResponse.json();
 
-  await signInAs(page, 'ana.admin');
-  await page.getByRole('link', { name: 'New claim' }).click();
-  await page.getByLabel('Employee').selectOption({ label: 'Maria Santos (E101)' });
-  await page.getByLabel('Date').fill(today);
-  await page.getByLabel('Hours').fill('3');
-  await page.getByLabel('Note').fill('Test');
-  await page.getByRole('button', { name: 'Submit claim' }).click();
+  await loginAs('ana.admin');
 
-  const expected = 95 * 3 * 1.25;
-  await expect(page.getByRole('status')).toContainText(`amount ₱${expected.toFixed(2)}`);
-  await expect(page.getByRole('status')).toHaveText(/Claim OT-\d+ submitted.*amount ₱[\d,]+\.\d{2}/);
+  const claimsPage = new ClaimsPage(page);
+  await claimsPage.newClaimLink.click();
+
+  const newClaimPage = new NewClaimPage(page);
+  await newClaimPage.submitClaim({
+    employeeId: 'E101',
+    date: today,
+    hours: '3',
+    type: 'Regular',
+    note: 'Test',
+  });
+
+  const expected = '356.25'; // 95/h x 3 h x 1.25 (Regular)
+  await expect(newClaimPage.message).toContainText(`amount ₱${expected}`);
+  await expect(newClaimPage.message).toContainText(/Claim OT-\d+ submitted/);
 });
 
-test('second admin approves OT-5001', async ({ page }) => {
-  await signInAs(page, 'ben.admin');
-  const row = claimRow(page, 'OT-5001');
+test('second admin approves OT-5001', async ({ page, loginAs }) => {
+  await loginAs('ben.admin');
+  const claimsPage = new ClaimsPage(page);
 
-  await row.getByRole('button', { name: 'Approve OT-5001' }).click();
-  await expect(row.getByTestId('status')).toHaveText('Approved');
+  await claimsPage.approve('OT-5001');
+  await expect(claimsPage.claimRow('OT-5001').getByTestId('status')).toHaveText('Approved');
 });
 
-test('creator does not see an Approve button on their own claim', async ({ page }) => {
-  await signInAs(page, 'ana.admin');
-  const row = claimRow(page, 'OT-5001');
+test('creator does not see an Approve button on their own claim', async ({ page, loginAs }) => {
+  await loginAs('ana.admin');
+
+  const claimsPage = new ClaimsPage(page);
+  const row = claimsPage.claimRow('OT-5001');
 
   await expect(row.getByTestId('status')).toHaveText('Submitted');
-  await expect(row.getByRole('button', { name: 'Approve OT-5001' })).toHaveCount(0);
+  await expect(claimsPage.approveButton('OT-5001')).toHaveCount(0);
 });
 
-test('second admin rejects OT-5001 with a reason', async ({ page }) => {
+test('second admin rejects OT-5001 with a reason', async ({ page, loginAs }) => {
   test.fail(true, 'defects/BUG-001-rejection-row-status.md');
 
-  await signInAs(page, 'ben.admin');
-  const row = claimRow(page, 'OT-5001');
+  await loginAs('ben.admin');
+  const claimsPage = new ClaimsPage(page);
 
-  await row.getByRole('button', { name: 'Reject OT-5001' }).click();
-  await page.getByRole('textbox', { name: 'Reject reason for OT-5001' }).fill('Missing manager approval');
-  await row.getByRole('button', { name: 'Confirm reject' }).click();
-  await expect(page.getByRole('status')).toHaveText('OT-5001 rejected');
-  await expect(row.getByTestId('status')).toHaveText('Rejected', { timeout: 2000 });
+  await claimsPage.reject('OT-5001', 'Missing manager approval');
+  await expect(claimsPage.message).toHaveText('OT-5001 rejected');
+  await expect(claimsPage.claimRow('OT-5001').getByTestId('status')).toHaveText('Rejected', {
+    timeout: 2000,
+  });
 });
 
-test('claim form refuses 12.5 hours', async ({ page, request }) => {
-  const { today } = await (await request.get('/api/health')).json();
-  await signInAs(page, 'ana.admin');
-  await page.getByRole('link', { name: 'New claim' }).click();
-  await page.getByLabel('Employee').selectOption({ label: 'Maria Santos (E101)' });
-  await page.getByLabel('Date').fill(today);
-  const hours = page.getByLabel('Hours');
-  await hours.fill('12.5');
-  await page.getByLabel('Type').selectOption('Regular');
-  await page.getByRole('button', { name: 'Submit claim' }).click();
+test('claim form refuses 12.5 hours', async ({ page, request, loginAs }) => {
+  const healthResponse = await request.get('/api/health');
+  expect(healthResponse.ok()).toBe(true);
+  const { today } = await healthResponse.json();
 
-  const rangeOverflow = await hours.evaluate((input) => (input as HTMLInputElement).validity.rangeOverflow);
+  await loginAs('ana.admin');
+  const claimsPage = new ClaimsPage(page);
+  await claimsPage.newClaimLink.click();
+
+  const newClaimPage = new NewClaimPage(page);
+  await newClaimPage.submitClaim({
+    employeeId: 'E101',
+    date: today,
+    hours: '12.5',
+    type: 'Regular',
+  });
+
+  const rangeOverflow = await newClaimPage.hours.evaluate(
+    (input) => (input as HTMLInputElement).validity.rangeOverflow,
+  );
   expect(rangeOverflow).toBe(true);
-  await expect(page).toHaveURL(/\/new-claim\.html$/);
-  await expect(page.getByRole('status')).toBeEmpty();
+  await expect(newClaimPage.heading).toBeVisible();
+  await expect(newClaimPage.message).toBeEmpty();
   // The claim API is not tested here; this assertion covers client-side validation.
-  await expect(page.getByRole('alert')).toBeEmpty();
+  await expect(newClaimPage.error).toBeEmpty();
 });
