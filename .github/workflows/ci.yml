@@ -1,6 +1,8 @@
 # CI scaffold, present from Day 1 (repo path: .github/workflows/ci.yml). Runs on every pull request.
 # Day 1 to Day 9: installs dependencies and runs the TypeScript type check (stays green while drill stubs are unfinished).
 # Day 10: you add a "playwright" job (drills + Playwright suite + HTML report artifact). From then on it is the merge gate.
+# Runs type checks and the Playwright suite on every pull request.
+
 name: ci
 on:
   pull_request:
@@ -22,3 +24,22 @@ jobs:
           done
       - name: TypeScript type check
         run: npx tsc --noEmit
+  playwright:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run typecheck
+      - run: npm run drills
+      - run: npx playwright test
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report/
