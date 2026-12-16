@@ -19,7 +19,6 @@ export class NewClaimPage {
   readonly backToClaimsLink: Locator;
   readonly message: Locator;
   readonly error: Locator;
-  readonly submitClaimButton: Locator;
   private readonly page: Page;
 
   constructor(page: Page) {
@@ -34,7 +33,6 @@ export class NewClaimPage {
     this.backToClaimsLink = page.getByRole('link', { name: 'Back to claims' });
     this.message = page.getByRole('status');
     this.error = page.getByRole('alert');
-    this.submitClaimButton = this.submitButton;
   }
 
   async submitClaim(claim: ClaimDetails): Promise<void> {
@@ -46,9 +44,5 @@ export class NewClaimPage {
       await this.note.fill(claim.note);
     }
     await this.submitButton.click();
-  }
-
-  async submit(claim: ClaimDetails): Promise<void> {
-    await this.submitClaim(claim);
   }
 }

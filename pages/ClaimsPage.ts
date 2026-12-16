@@ -9,9 +9,9 @@ export class ClaimsPage {
   readonly table: Locator;
   readonly rows: Locator;
   readonly approveButton = (claimId: string): Locator =>
-    this.page.getByRole('button', { name: `Approve ${claimId}`, exact: true });
+    this.claimRow(claimId).getByRole('button', { name: `Approve ${claimId}`, exact: true });
   readonly rejectButton = (claimId: string): Locator =>
-    this.page.getByRole('button', { name: `Reject ${claimId}`, exact: true });
+    this.claimRow(claimId).getByRole('button', { name: `Reject ${claimId}`, exact: true });
 
   private readonly page: Page;
 
@@ -31,18 +31,13 @@ export class ClaimsPage {
   }
 
   async approve(claimId: string): Promise<void> {
-    await this.page
-      .getByRole('button', { name: `Approve ${claimId}`, exact: true })
-      .click();
+    await this.approveButton(claimId).click();
   }
 
   async reject(claimId: string, reason: string): Promise<void> {
-    await this.page
-      .getByRole('button', { name: `Reject ${claimId}`, exact: true })
-      .click();
-    await this.page
-      .getByLabel(`Reject reason for ${claimId}`)
-      .fill(reason);
-    await this.page.getByRole('button', { name: 'Confirm reject' }).click();
+    const row = this.claimRow(claimId);
+    await this.rejectButton(claimId).click();
+    await row.getByLabel(`Reject reason for ${claimId}`).fill(reason);
+    await row.getByRole('button', { name: 'Confirm reject' }).click();
   }
 }
