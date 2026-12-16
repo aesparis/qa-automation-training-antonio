@@ -1,5 +1,5 @@
 import { test, expect, type APIRequestContext } from '@playwright/test';
-import { getToken } from './helpers.js';
+import { getToken } from './helpers.ts';
 
 const authHeaders = (token: string) => ({ Authorization: `Bearer ${token}` });
 
