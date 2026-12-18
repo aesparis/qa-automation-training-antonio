@@ -12,6 +12,6 @@ test('admin submits a 2-hour Regular claim and sees the amount', async ({ page, 
   await page.getByLabel('Date').fill(today);
   await page.getByLabel('Hours').fill('2');
   await page.getByLabel('Type').selectOption('Regular');
-  await page.locator('#submit-claim').click();
+  await page.getByRole('button', { name: 'Submit claim' }).click();
   await expect(page.getByRole('status')).toContainText('₱237.50');
 });

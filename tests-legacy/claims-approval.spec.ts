@@ -8,6 +8,11 @@ async function signIn(page: import('@playwright/test').Page, user: string): Prom
   await expect(page.getByRole('heading', { name: 'Overtime claims' })).toBeVisible();
 }
 
+test.beforeEach(async ({ request }) => {
+  const response = await request.post('/api/test/reset');
+  expect(response.status()).toBe(204);
+});
+
 test('second admin approves OT-5001', async ({ page }) => {
   await signIn(page, 'ben.admin');
   await page.getByRole('button', { name: 'Approve OT-5001' }).click();

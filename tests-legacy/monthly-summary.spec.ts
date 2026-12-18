@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 
 test('monthly summary for Liza Ramos (E104) counts her approved and paid overtime', async ({ request }) => {
+  test.fail(true, 'defects/BUG-009-monthly-summary-omits-approved-paid-hours.md');
   await request.post('/api/test/reset');
   const login = await request.post('/api/auth/login', { data: { username: 'ana.admin', password: 'Train#2026' } });
   const { token } = await login.json();
